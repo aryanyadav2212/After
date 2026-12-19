@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
-import dotenv from "dotenv";
 
-dotenv.config();
-mongoose.connect(process.env.MONGODB_URL)
+
+
+
 const userSchema = mongoose.Schema({
     "username": {
         type: String,
@@ -44,11 +44,6 @@ const organizationSchema = mongoose.Schema({
 
 
 const taskSchema = mongoose.Schema({
-    "organizationId": {
-        type: mongoose.Schema.Types.ObjectId,
-        required: true,
-        ref: "organization"
-    },
     "taskDescription": {
         type: String,
         required: true
@@ -57,12 +52,11 @@ const taskSchema = mongoose.Schema({
         type: String,
         default: "pending"
     },
-    "assignee": {
+    "assignedTo": {
         type: mongoose.Schema.Types.ObjectId,
         ref: "user"
     }
 })
-
 
 
 

@@ -1,15 +1,13 @@
 import express from "express"
 import jwt from "jsonwebtoken"
-import authMiddleware from "../middleware/authMiddleware.js"
 import models from "../models.js"
 import dotenv from "dotenv";
-
+const router = express.Router();
+router.use(express.json())
 dotenv.config();
 const { User, Organization, Task } = models
-const app = express()
-app.use(express.json())
 
-app.post("/signup", async (req, res) => {
+router.post("/signup", async (req, res) => {
     const username = req.body.username;
     const password = req.body.password;
 
@@ -31,7 +29,7 @@ app.post("/signup", async (req, res) => {
 })
 
 
-app.post("/signin", async (req, res) => {
+router.post("/signin", async (req, res) => {
     const username = req.body.username;
     const password = req.body.password;
 
@@ -60,17 +58,10 @@ app.post("/signin", async (req, res) => {
 
 
 
+export default router;
 
 
 
 
 
 
-
-
-
-
-
-app.listen(3000, () => {
-    console.log("Server is running on port 3000")
-})
