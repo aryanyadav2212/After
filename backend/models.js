@@ -23,52 +23,50 @@ const userSchema = mongoose.Schema({
     }
 })
 
-const organizationSchema = mongoose.Schema({
-    "orgName": {
+
+const organizationSchema = new mongoose.Schema({
+    orgName: {
         type: String,
         required: true
     },
-    "members": {
-        type: [String]
-    },
-    "admin": {
+    members: [{
         type: mongoose.Schema.Types.ObjectId,
-        ref: "user"
+        ref: "User"
+    }],
+    admin: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
     },
-    "tasks": {
-        type: [mongoose.Schema.Types.ObjectId],
-        ref: "task"
-    }
-})
+    tasks: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Task"
+    }]
+});
 
 
 
-const taskSchema = mongoose.Schema({
-    "taskDescription": {
+const taskSchema = new mongoose.Schema({
+    organizationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Organization",
+        required: true
+    },
+    taskDescription: {
         type: String,
         required: true
     },
-    "taskStatus": {
+    taskStatus: {
         type: String,
+        enum: ["pending", "in-progress", "completed"],
         default: "pending"
     },
-    "assignedTo": {
+    assignedTo: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "user"
+        ref: "User",
+        default: null
     }
-})
-
-
-
-
-
-
-
-
-
-
-
-
+});
 
 
 
