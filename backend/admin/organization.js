@@ -116,7 +116,10 @@ router.post("/:organizationId/add-member", authMiddleware, adminMiddleware, asyn
                 await user.save({ session });
 
                 newOrg = org;
-                newUser = user;
+                newUser = {
+                    _id: user._id,
+                    username: user.username
+                };
             });
 
             return { newOrg, newUser };
@@ -186,7 +189,10 @@ router.delete("/:organizationId/remove-member", authMiddleware, adminMiddleware,
                 await user.save({ session });
 
                 newOrg = org;
-                newUser = user;
+                newUser = {
+                    _id: user._id,
+                    username: user.username
+                };
             });
 
             return { newOrg, newUser };

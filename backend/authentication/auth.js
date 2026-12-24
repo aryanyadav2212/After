@@ -8,50 +8,91 @@ dotenv.config();
 const { User, Organization, Task } = models
 
 router.post("/signup", async (req, res) => {
-    const username = req.body.username;
-    const password = req.body.password;
+    try {
+        const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const username = typeof req.body.username === "string" ? req.body.username.trim().toLowerCase() : "";
+        const password = typeof req.body.password === "string" ? req.body.password : "";
 
-    const userExists = await User.findOne({ username: username })
-    if (userExists) {
-        return res.status(400).json({ message: "User already exists" })
-    }
-    else {
-        const user = User.insertOne({
-            username: username,
-            password: password
-        })
-        res.status(201).json({
+        if (!email || !username || !password) {
+            return res.status(400).json({ message: "Email, username, and password are required" });
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ message: "Invalid email address" });
+        }
+
+        const emailExists = await User.findOne({ email });
+        if (emailExists) {
+            return res.status(409).json({ message: "Email already exists" });
+        }
+
+        const usernameExists = await User.findOne({ username });
+        if (usernameExists) {
+            return res.status(409).json({ message: "Username already exists" });
+        }
+
+        const user = await User.create({
+            email,
+            username,
+            password
+        });
+
+        return res.status(201).json({
             id: user._id,
+            email: user.email,
+            username: user.username,
             message: "User created successfully"
-        })
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            if (error.keyPattern?.email) {
+                return res.status(409).json({ message: "Email already exists" });
+            }
+            if (error.keyPattern?.username) {
+                return res.status(409).json({ message: "Username already exists" });
+            }
+            return res.status(409).json({ message: "Email or username already exists" });
+        }
+        return res.status(500).json({ message: "Internal server error" });
     }
-
 })
 
 
 router.post("/signin", async (req, res) => {
-    const username = req.body.username;
-    const password = req.body.password;
+    try {
+        const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const password = typeof req.body.password === "string" ? req.body.password : "";
 
-    const userExists = await User.findOne({
-        username: username,
-        password: password
-    })
+        if (!email || !password) {
+            return res.status(400).json({ message: "Email and password are required" });
+        }
 
-    if (!userExists) {
-        return res.status(400).json({ message: "Invalid username or password" })
+        const userExists = await User.findOne({
+            email,
+            password
+        });
+
+        if (!userExists) {
+            return res.status(401).json({ message: "Invalid email or password" });
+        }
+
+        const token = jwt.sign(
+            { userId: userExists._id },
+            process.env.JWT_SECRET,
+        );
+
+        return res.json({
+            message: "Login successful",
+            token,
+            user: {
+                _id: userExists._id,
+                email: userExists.email,
+                username: userExists.username
+            }
+        });
+    } catch (error) {
+        return res.status(500).json({ message: "Internal server error" });
     }
-    const token = jwt.sign(
-        { userId: userExists._id },
-        process.env.JWT_SECRET,
-    );
-
-    res.json({
-        message: "Login successful",
-        token
-    });
-
-
 })
 
 

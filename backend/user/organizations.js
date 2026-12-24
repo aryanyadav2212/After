@@ -134,7 +134,13 @@ router.post("/:organizationId/take-task", authMiddleware, userMiddleware, async 
 
             });
 
-            return { updatedTask, updatedUser };
+            return {
+                updatedTask,
+                updatedUser: {
+                    _id: updatedUser._id,
+                    username: updatedUser.username
+                }
+            };
 
         } finally {
             await session.endSession();
