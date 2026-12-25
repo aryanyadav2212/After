@@ -37,7 +37,10 @@ router.get("/:organizationId", authMiddleware, userMiddleware, async (req, res) 
     const orgId = req.params.organizationId
     const userId = req.user.userId
     try {
-        const org = await Organization.findById(orgId)
+        const org = await Organization.findById(orgId).populate({
+            path: "tasks",
+            select: "_id taskDescription taskStatus deadline assignedTo"
+        })
         if (!org) {
             return res.status(404).json({
                 success: false,
@@ -46,7 +49,7 @@ router.get("/:organizationId", authMiddleware, userMiddleware, async (req, res) 
         }
         return res.status(200).json({
             data: {
-                orgName: org.name,
+                orgName: org.orgName,
                 orgId: org._id,
                 tasks: org.tasks
             }

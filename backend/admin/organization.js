@@ -6,6 +6,65 @@ import mongoose from "mongoose";
 const { User, Organization, Task } = models
 const router = express.Router();
 
+const ISO_DATETIME_TZ_REGEX =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+function parseDeadline(value) {
+    if (value === undefined || value === null) {
+        return { valid: true, date: null };
+    }
+
+    if (typeof value !== "string") {
+        return {
+            valid: false,
+            message: "Deadline must be a valid ISO 8601 datetime string with an explicit timezone"
+        };
+    }
+
+    const match = ISO_DATETIME_TZ_REGEX.exec(value);
+    if (!match) {
+        return {
+            valid: false,
+            message: "Deadline must be a valid ISO 8601 datetime string with an explicit timezone (e.g. 2026-12-31T23:59:59Z or 2026-12-31T23:59:59+05:30)"
+        };
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] ? Number(match[6]) : 0;
+
+    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+        return { valid: false, message: "Deadline contains an invalid date or time" };
+    }
+
+    if (match[7] !== "Z") {
+        const offsetHours = Number(match[9]);
+        const offsetMinutes = Number(match[10]);
+        if (offsetHours > 23 || offsetMinutes > 59) {
+            return { valid: false, message: "Deadline contains an invalid timezone offset" };
+        }
+    }
+
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (
+        check.getUTCFullYear() !== year ||
+        check.getUTCMonth() !== month - 1 ||
+        check.getUTCDate() !== day
+    ) {
+        return { valid: false, message: "Deadline contains an invalid calendar date" };
+    }
+
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return { valid: false, message: "Deadline is not a valid date" };
+    }
+
+    return { valid: true, date: parsed };
+}
+
 router.get("/", authMiddleware, async (req, res) => {
     try {
         const adminId = req.user.userId
@@ -58,7 +117,10 @@ router.get("/:organizationId", authMiddleware, adminMiddleware, async (req, res)
     const orgId = req.params.organizationId
 
     try {
-        const org = await Organization.findById(orgId)
+        const org = await Organization.findById(orgId).populate({
+            path: "tasks",
+            select: "_id taskDescription taskStatus deadline assignedTo"
+        })
         res.status(200).json({
             success: true,
             data: org
@@ -225,10 +287,13 @@ router.get("/:organizationId/tasks", authMiddleware, adminMiddleware, async (req
 
     let org;
     try {
-        org = await Organization.findById(orgId)
+        org = await Organization.findById(orgId).populate({
+            path: "tasks",
+            select: "_id taskDescription taskStatus deadline assignedTo"
+        })
     }
     catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Error fetching organization" + " " + error.message
         })
@@ -246,10 +311,9 @@ router.get("/:organizationId/tasks", authMiddleware, adminMiddleware, async (req
 
 router.post("/:organizationId/add-task", authMiddleware, adminMiddleware, async (req, res) => {
 
-    const taskDescription = req.body.taskDescription;
     const orgId = req.params.organizationId;
 
-    async function addTask(taskDescription, orgId) {
+    async function addTask(taskDescription, orgId, deadline) {
         const session = await mongoose.startSession();
 
         try {
@@ -268,7 +332,8 @@ router.post("/:organizationId/add-task", authMiddleware, adminMiddleware, async 
                 // Create task
                 const createdTasks = await Task.create([{
                     taskDescription: taskDescription,
-                    organizationId: orgId
+                    organizationId: orgId,
+                    deadline: deadline
                 }], { session });
 
                 newTask = createdTasks[0];
@@ -288,14 +353,24 @@ router.post("/:organizationId/add-task", authMiddleware, adminMiddleware, async 
     }
 
     try {
-        if (!taskDescription || !taskDescription.trim()) {
+        const { taskDescription, deadline: rawDeadline } = req.body ?? {};
+
+        if (typeof taskDescription !== "string" || !taskDescription.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Task description is required"
             });
         }
 
-        const result = await addTask(taskDescription, orgId);
+        const parsedDeadline = parseDeadline(rawDeadline);
+        if (!parsedDeadline.valid) {
+            return res.status(400).json({
+                success: false,
+                message: parsedDeadline.message
+            });
+        }
+
+        const result = await addTask(taskDescription, orgId, parsedDeadline.date);
 
         return res.status(201).json({
             success: true,
@@ -305,6 +380,13 @@ router.post("/:organizationId/add-task", authMiddleware, adminMiddleware, async 
 
     } catch (error) {
         console.error(error);
+
+        if (error.name === "ValidationError" || error.name === "CastError") {
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
 
         return res.status(500).json({
             success: false,
