@@ -2,6 +2,7 @@ import express from "express"
 import jwt from "jsonwebtoken"
 import models from "../models.js"
 import dotenv from "dotenv";
+import bcrypt from "bcrypt";
 const router = express.Router();
 router.use(express.json())
 dotenv.config();
@@ -31,10 +32,12 @@ router.post("/signup", async (req, res) => {
             return res.status(409).json({ message: "Username already exists" });
         }
 
+        const hashedPassword = await bcrypt.hash(password, 12);
+
         const user = await User.create({
             email,
             username,
-            password
+            password: hashedPassword
         });
 
         return res.status(201).json({
@@ -67,10 +70,24 @@ router.post("/signin", async (req, res) => {
             return res.status(400).json({ message: "Email and password are required" });
         }
 
-        const userExists = await User.findOne({
-            email,
-            password
-        });
+        const userExists = await User.findOne({ email }).select("+password");
+
+        if (!userExists) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        const isPasswordValid = await bcrypt.compare(
+            password,
+            userExists.password
+        );
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
 
         if (!userExists) {
             return res.status(401).json({ message: "Invalid email or password" });
