@@ -10,22 +10,48 @@ router.use(express.json())
 
 router.get("/", authMiddleware, async (req, res) => {
 
-    const userId = req.user.userId;
+    const userId = req.user?.userId;
+
+    if (!mongoose.isValidObjectId(userId)) {
+        return res.status(401).json({
+            success: false,
+            message: "Unauthorized"
+        })
+    }
 
     try {
-        const user = await User.findById(userId)
+        const user = await User.findById(userId).select("_id organizations")
         if (!user) {
             return res.status(404).json({
                 success: false,
                 message: "User not found"
             })
         }
+
+        const userOrgIds = Array.isArray(user.organizations) ? user.organizations : [];
+
+        const orgs = await Organization.find({
+            $or: [
+                { admin: user._id },
+                { members: user._id },
+                { _id: { $in: userOrgIds } }
+            ]
+        }).select("_id orgName admin").lean()
+
+        const organizations = orgs.map(org => ({
+            _id: org._id,
+            orgName: org.orgName,
+            role: org.admin.toString() === user._id.toString() ? "admin" : "member"
+        }))
+
         return res.status(200).json({
-            organizations: user.organizations
+            success: true,
+            organizations
         })
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Fetch user organizations error:", error)
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         })

@@ -90,27 +90,126 @@ router.get("/", authMiddleware, async (req, res) => {
 
 
 router.post("/create", authMiddleware, async (req, res) => {
-    const orgName = req.body.orgName
-    const admin = req.user.userId
 
-    const existingOrg = await Organization.findOne({ orgName })
-    if (existingOrg) {
-        return res.status(400).json({
-            success: false,
-            message: "this organization name is not available , please try with another name..."
-        })
+    async function createOrganization(orgName, adminId) {
+        const session = await mongoose.startSession();
+
+        try {
+            let newOrg;
+
+            await session.withTransaction(async () => {
+
+                // Verify authenticated user exists
+                const user = await User.findById(adminId)
+                    .session(session);
+
+                if (!user) {
+                    const err = new Error("User not found");
+                    err.statusCode = 404;
+                    throw err;
+                }
+
+                // Check whether organization name already exists
+                const existingOrg = await Organization.findOne({ orgName })
+                    .session(session);
+
+                if (existingOrg) {
+                    const err = new Error("Organization name is already taken");
+                    err.statusCode = 409;
+                    throw err;
+                }
+
+                // Create organization with creator as admin and member
+                const createdOrgs = await Organization.create([{
+                    orgName: orgName,
+                    admin: user._id,
+                    members: [user._id]
+                }], { session });
+
+                newOrg = createdOrgs[0];
+
+                // Add organization ID to user's organizations array
+                const updatedUser = await User.findByIdAndUpdate(
+                    user._id,
+                    {
+                        $addToSet: {
+                            organizations: newOrg._id
+                        }
+                    },
+                    { session }
+                );
+
+                if (!updatedUser) {
+                    const err = new Error("User not found");
+                    err.statusCode = 404;
+                    throw err;
+                }
+            });
+
+            return newOrg;
+
+        } finally {
+            await session.endSession();
+        }
     }
-    const newOrg = await Organization.create({
-        orgName: orgName,
-        admin: admin
-    })
-    res.status(200).json({
-        id: newOrg._id,
-        message: "organization created successfully"
-    })
 
-}
-)
+    try {
+        const { orgName: rawOrgName } = req.body ?? {};
+        const adminId = req.user?.userId;
+
+        if (!mongoose.isValidObjectId(adminId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized"
+            });
+        }
+
+        if (typeof rawOrgName !== "string" || !rawOrgName.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Organization name is required"
+            });
+        }
+
+        const orgName = rawOrgName.trim();
+        const result = await createOrganization(orgName, adminId);
+
+        return res.status(201).json({
+            success: true,
+            id: result._id,
+            data: {
+                _id: result._id,
+                orgName: result.orgName,
+                admin: result.admin,
+                members: result.members,
+                tasks: result.tasks
+            },
+            message: "Organization created successfully"
+        });
+
+    } catch (error) {
+        console.error("Create organization error:", error);
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Organization name is already taken"
+            });
+        }
+
+        if (error.statusCode === 404 || error.statusCode === 409) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+})
 
 
 router.get("/:organizationId", authMiddleware, adminMiddleware, async (req, res) => {
