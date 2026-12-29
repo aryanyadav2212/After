@@ -1,0 +1,2 @@
+export const field = "rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm focus:border-black focus:outline-none focus:ring-1 focus:ring-black";
+export const textButton = "text-sm underline disabled:opacity-40";

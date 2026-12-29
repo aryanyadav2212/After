@@ -211,34 +211,55 @@ router.post("/create", authMiddleware, async (req, res) => {
     }
 })
 
-
 router.get("/:organizationId", authMiddleware, adminMiddleware, async (req, res) => {
-    const orgId = req.params.organizationId
+    const orgId = req.params.organizationId;
 
     try {
-        const org = await Organization.findById(orgId).populate({
-            path: "tasks",
-            select: "_id taskDescription taskStatus deadline assignedTo"
-        })
-        res.status(200).json({
+        const org = await Organization.findById(orgId)
+            .populate({
+                path: "tasks",
+                select: "_id taskDescription taskStatus deadline assignedTo"
+            })
+            .populate({
+                path: "members",
+                select: "_id username"
+            });
+
+        if (!org) {
+            return res.status(404).json({
+                success: false,
+                message: "Organization not found"
+            });
+        }
+
+        return res.status(200).json({
             success: true,
-            data: org
-        })
-    }
-    catch (error) {
-        res.status(500).json({
+            data: {
+                _id: org._id,
+                orgName: org.orgName,
+                role: "admin",
+                tasks: org.tasks,
+                members: org.members,
+                adminId: org.admin.toString()
+            }
+        });
+
+    } catch (error) {
+        console.error("Fetch organization error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: "Error fetching organization" + " " + error.message
-        })
+            message: "Internal server error"
+        });
     }
-})
+});
 
 
 router.post("/:organizationId/add-member", authMiddleware, adminMiddleware, async (req, res) => {
-    const memberId = req.body.memberId;
+    const userName = req.body.userName
     const orgId = req.params.organizationId;
 
-    async function addMember(memberId, orgId) {
+    async function addMember(userName, orgId) {
         const session = await mongoose.startSession();
 
         try {
@@ -256,17 +277,13 @@ router.post("/:organizationId/add-member", authMiddleware, adminMiddleware, asyn
                 }
 
                 // Fetch user
-                const user = await User.findById(memberId)
+                const user = await User.findOne({ username: userName })
                     .session(session);
 
                 if (!user) {
                     throw new Error("User not found");
                 }
 
-                // Check duplicate membership
-                if (org.members.some(id => id.toString() === memberId)) {
-                    throw new Error("Member already exists");
-                }
 
                 // Update both documents
                 org.members.push(user._id);
@@ -291,7 +308,7 @@ router.post("/:organizationId/add-member", authMiddleware, adminMiddleware, asyn
     }
 
     try {
-        const result = await addMember(memberId, orgId);
+        const result = await addMember(userName, orgId);
 
         return res.status(200).json({
             success: true,
@@ -432,7 +449,7 @@ router.post("/:organizationId/add-task", authMiddleware, adminMiddleware, async 
                 const createdTasks = await Task.create([{
                     taskDescription: taskDescription,
                     organizationId: orgId,
-                    deadline: deadline
+                    deadline: deadline,
                 }], { session });
 
                 newTask = createdTasks[0];

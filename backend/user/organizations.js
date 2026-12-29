@@ -3,6 +3,7 @@ import models from "../models.js"
 import authMiddleware from "../middleware/authMiddleware.js"
 import userMiddleware from "../middleware/userMiddleware.js"
 import mongoose from "mongoose"
+import { success } from "zod"
 const { User, Organization, Task } = models
 
 const router = express.Router()
@@ -58,35 +59,48 @@ router.get("/", authMiddleware, async (req, res) => {
     }
 })
 
-
 router.get("/:organizationId", authMiddleware, userMiddleware, async (req, res) => {
-    const orgId = req.params.organizationId
-    const userId = req.user.userId
+    const orgId = req.params.organizationId;
+
     try {
-        const org = await Organization.findById(orgId).populate({
-            path: "tasks",
-            select: "_id taskDescription taskStatus deadline assignedTo"
-        })
+        const org = await Organization.findById(orgId)
+            .populate({
+                path: "tasks",
+                select: "_id taskDescription taskStatus deadline assignedTo"
+            })
+            .populate({
+                path: "members",
+                select: "_id username"
+            });
+
         if (!org) {
             return res.status(404).json({
                 success: false,
                 message: "Organization not found"
-            })
+            });
         }
+
         return res.status(200).json({
+            success: true,
             data: {
+                _id: org._id,
                 orgName: org.orgName,
-                orgId: org._id,
-                tasks: org.tasks
+                role: "member",
+                tasks: org.tasks,
+                members: org.members,
+                adminId: org.admin.toString()
             }
-        })
+        });
+
     } catch (error) {
-        res.status(500).json({
+        console.error("Fetch organization error:", error);
+
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
-        })
+        });
     }
-})
+});
 
 //----------------------------------------------------------------------------------------------------------------
 
