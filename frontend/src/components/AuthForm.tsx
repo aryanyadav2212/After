@@ -4,10 +4,12 @@ import { primaryButton } from "./buttonStyles";
 import { signin, signup } from "../api/auth";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 
 export default function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
+    const { setUser } = useAuth();
 
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
@@ -32,12 +34,12 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
                 setMessage("Account created successfully. Please sign in.");
             } else {
                 const data = await signin(email, password);
-
                 localStorage.setItem("token", data.token);
+                localStorage.setItem("user", JSON.stringify(data.user));
+
+                setUser(data.user);
 
                 navigate("/organizations");
-
-                setMessage("Signed in successfully!");
             }
         } catch (error) {
             if (axios.isAxiosError(error)) {

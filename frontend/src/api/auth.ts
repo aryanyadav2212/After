@@ -1,7 +1,25 @@
-import api from "./client.ts";
 
-export const signin = async (email: string, password: string) => {
-    const response = await api.post("/auth/signin", {
+import api from "./client.ts";
+import type { AuthUser } from "../types.ts";
+
+type SignInResponse = {
+    message: string;
+    token: string;
+    user: AuthUser;
+};
+
+type SignUpResponse = {
+    id: string;
+    email: string;
+    username: string;
+    message: string;
+};
+
+export const signin = async (
+    email: string,
+    password: string
+): Promise<SignInResponse> => {
+    const response = await api.post<SignInResponse>("/auth/signin", {
         email,
         password,
     });
@@ -13,8 +31,8 @@ export const signup = async (
     email: string,
     username: string,
     password: string
-) => {
-    const response = await api.post("/auth/signup", {
+): Promise<SignUpResponse> => {
+    const response = await api.post<SignUpResponse>("/auth/signup", {
         email,
         username,
         password,

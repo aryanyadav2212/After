@@ -64,3 +64,15 @@ export async function leaveOrganization(orgId: string): Promise<void> {
         `/user/organizations/${orgId}/exit-organization`
     );
 }
+export async function takeTask(orgId: string, taskId: string): Promise<void> {
+    await api.post(`/user/organizations/${orgId}/take-task`, {
+        taskId
+    });
+}
+
+export async function completeTask(orgId: string, taskId: string): Promise<void> {
+    await api.post(`/user/organizations/${orgId}/complete-task`, {
+        taskId
+    });
+}
+

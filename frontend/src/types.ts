@@ -35,3 +35,9 @@ export type AdminActions = {
     createTask: (draft: TaskDraft) => Promise<void>;
     deleteTask: (taskId: string) => Promise<void>;
 };
+
+export type AuthUser = {
+    _id: string;
+    email: string;
+    username: string;
+};

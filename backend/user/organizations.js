@@ -218,41 +218,63 @@ router.post("/:organizationId/take-task", authMiddleware, userMiddleware, async 
 
 //==========================================================================================
 
-router.post("/:organizationId/complete-task", authMiddleware, userMiddleware, async (req, res) => {
 
-    const taskId = req.body.taskId;
+router.post("/:organizationId/complete-task", authMiddleware, userMiddleware, async (req, res) => {
+    const { taskId } = req.body;
     const userId = req.user.userId;
     const orgId = req.params.organizationId;
 
-    const task = await Task.findOne({
-        _id: taskId,
-        organizationId: orgId
-    })
-
-    if (task.taskStatus == "completed") {
-        return res.status(400).json({
-            success: false,
-            message: "Task is already completed"
-        })
-    }
-
     try {
-        const updatedTask = await Task.findByIdAndUpdate(
-            taskId,
-            {
-                $set: {
-                    taskStatus: "completed"
-                }
-            },
-            {
-                new: true
-            }
-        );
+        const task = await Task.findOne({
+            _id: taskId,
+            organizationId: orgId
+        });
 
-        if (!updatedTask) {
+        if (!task) {
             return res.status(404).json({
                 success: false,
                 message: "Task not found"
+            });
+        }
+
+        if (task.taskStatus === "completed") {
+            return res.status(400).json({
+                success: false,
+                message: "Task is already completed"
+            });
+        }
+
+        if (task.assignedTo?.toString() !== userId.toString()) {
+            return res.status(403).json({
+                success: false,
+                message: "Task is not assigned to you"
+            });
+        }
+
+        if (task.taskStatus !== "in-progress") {
+            return res.status(400).json({
+                success: false,
+                message: "Task is not in progress"
+            });
+        }
+
+        const updatedTask = await Task.findOneAndUpdate(
+            {
+                _id: taskId,
+                organizationId: orgId,
+                assignedTo: userId,
+                taskStatus: "in-progress"
+            },
+            {
+                $set: { taskStatus: "completed" }
+            },
+            { new: true }
+        );
+
+        if (!updatedTask) {
+            return res.status(409).json({
+                success: false,
+                message: "Task state changed. Please refresh."
             });
         }
 
@@ -265,12 +287,13 @@ router.post("/:organizationId/complete-task", authMiddleware, userMiddleware, as
     } catch (error) {
         console.error(error);
 
-        return res.status(400).json({
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Internal server error"
         });
     }
 });
+
 
 //==========================================================================================
 

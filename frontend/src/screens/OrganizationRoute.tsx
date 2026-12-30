@@ -8,7 +8,9 @@ import {
     removeMember,
     createTask,
     deleteTask,
-    leaveOrganization
+    leaveOrganization,
+    takeTask,
+    completeTask
 } from "../api/organizationDetail";
 
 import type { TaskDraft } from "../types";
@@ -55,6 +57,16 @@ function OrganizationContent({ orgId }: { orgId: string }) {
                 leave: async () => {
                     await leaveOrganization(orgId);
                     navigate("/organizations");
+                },
+
+                takeTask: async (taskId) => {
+                    await takeTask(orgId, taskId);
+                    refresh();
+                },
+
+                completeTask: async (taskId) => {
+                    await completeTask(orgId, taskId);
+                    refresh();
                 }
             }}
         />
